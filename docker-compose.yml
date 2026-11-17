@@ -27,6 +27,7 @@ services:
     image: dos:latest
     container_name: controller
     command: ["controller"]
+    restart: unless-stopped
     ports: ["8000:8000"]
     environment:
       PORT: "8000"
