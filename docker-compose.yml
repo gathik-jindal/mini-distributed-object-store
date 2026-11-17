@@ -14,6 +14,7 @@ x-worker: &worker
     DATA_DIR: /data
     HEARTBEAT_INTERVAL: "2"
     SCRUB_INTERVAL: "60"
+    DEMO_TOOLS: "true"       # dashboard "corrupt this copy" button; remove outside demos
   expose: ["9000"]          # internal only: clients never talk to workers
   healthcheck:
     test: ["CMD", "wget", "-qO-", "http://localhost:9000/health"]
@@ -38,6 +39,7 @@ services:
       DEAD_AFTER: "10"
       REPAIR_GRACE: "20"
       REPAIR_INTERVAL: "5"
+      DEMO_TOOLS: "true"     # dashboard "corrupt this copy" button; remove outside demos
     volumes: ["controller-data:/data"]
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8000/health"]

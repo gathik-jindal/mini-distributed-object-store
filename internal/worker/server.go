@@ -17,8 +17,9 @@ const MaxChunkBody = 64 << 20
 
 // Server is the worker's internal HTTP API (controller -> worker).
 type Server struct {
-	WorkerID string
-	Store    *ChunkStore
+	WorkerID  string
+	Store     *ChunkStore
+	DemoTools bool // enables POST /internal/chunks/{id}/corrupt
 }
 
 func (s *Server) Routes() http.Handler {
@@ -29,6 +30,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("DELETE /internal/chunks/{chunk_id}", httpx.Handle(s.deleteChunk))
 	mux.HandleFunc("GET /internal/workers/{worker_id}/chunks", httpx.Handle(s.inventory))
 	mux.HandleFunc("POST /internal/scrub", httpx.Handle(s.scrub))
+	if s.DemoTools {
+		mux.HandleFunc("POST /internal/chunks/{chunk_id}/corrupt", httpx.Handle(s.corruptChunk))
+	}
 	mux.HandleFunc("/", httpx.NotFoundHandler())
 	return mux
 }
@@ -133,6 +137,17 @@ func (s *Server) scrub(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	httpx.WriteJSON(w, 200, res)
+	return nil
+}
+
+// corruptChunk damages a chunk on disk on purpose (demo only, DEMO_TOOLS=true).
+func (s *Server) corruptChunk(w http.ResponseWriter, r *http.Request) error {
+	id := r.PathValue("chunk_id")
+	if err := s.Store.CorruptForDemo(id); err != nil {
+		return storeErr(err)
+	}
+	slog.Warn("DEMO_CORRUPTED", "worker_id", s.WorkerID, "chunk_id", id)
+	httpx.WriteJSON(w, 200, map[string]string{"status": "corrupted", "worker_id": s.WorkerID, "chunk_id": id})
 	return nil
 }
 

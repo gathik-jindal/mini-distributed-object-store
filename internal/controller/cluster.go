@@ -101,6 +101,54 @@ func (c *Controller) handleScrub(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// GET /api/v1/cluster/events?after=<seq> -- recent controller events for the dashboard.
+func (c *Controller) handleEvents(w http.ResponseWriter, r *http.Request) error {
+	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+	evs, last := Events.Since(after, 300)
+	httpx.WriteJSON(w, 200, map[string]any{"events": evs, "last_seq": last})
+	return nil
+}
+
+// GET /api/v1/cluster/info -- configuration the dashboard displays.
+func (c *Controller) handleInfo(w http.ResponseWriter, r *http.Request) error {
+	cfg := c.cfg
+	httpx.WriteJSON(w, 200, map[string]any{
+		"chunk_size": cfg.ChunkSize, "replication_factor": cfg.ReplicationFactor,
+		"heartbeat_interval_s": cfg.HeartbeatInterval.Seconds(), "suspect_after_s": cfg.SuspectAfter.Seconds(),
+		"dead_after_s": cfg.DeadAfter.Seconds(), "repair_grace_s": cfg.RepairGrace.Seconds(),
+		"repair_interval_s": cfg.RepairInterval.Seconds(), "scrub_interval_s": cfg.ScrubInterval.Seconds(),
+		"demo_tools": cfg.DemoTools,
+	})
+	return nil
+}
+
+// POST /api/v1/cluster/demo/corrupt {"chunk_id": "...", "worker_id": "..."}
+// Damages one stored copy on purpose (only with DEMO_TOOLS=true).
+func (c *Controller) handleDemoCorrupt(w http.ResponseWriter, r *http.Request) error {
+	if !c.cfg.DemoTools {
+		return httpx.NotFound("demo tools are disabled; start the controller and workers with DEMO_TOOLS=true")
+	}
+	var req struct {
+		ChunkID  string `json:"chunk_id"`
+		WorkerID string `json:"worker_id"`
+	}
+	if err := httpx.ReadJSON(r, &req); err != nil {
+		return err
+	}
+	if req.ChunkID == "" || req.WorkerID == "" {
+		return httpx.InvalidRequest("chunk_id and worker_id are required")
+	}
+	if !c.members.Known(req.WorkerID) {
+		return httpx.NotFound("unknown worker %s", req.WorkerID)
+	}
+	if err := c.workers.CorruptChunk(r.Context(), c.members.URL(req.WorkerID), req.ChunkID); err != nil {
+		return httpx.ChunkUnavailable("corrupt %s on %s: %v", req.ChunkID, req.WorkerID, err)
+	}
+	slog.Warn("DEMO_CORRUPTED", "chunk_id", req.ChunkID, "worker_id", req.WorkerID)
+	httpx.WriteJSON(w, 200, map[string]string{"status": "corrupted", "chunk_id": req.ChunkID, "worker_id": req.WorkerID})
+	return nil
+}
+
 // POST /api/v1/cluster/workers/{worker_id}/reconcile
 func (c *Controller) handleReconcile(w http.ResponseWriter, r *http.Request) error {
 	id := r.PathValue("worker_id")

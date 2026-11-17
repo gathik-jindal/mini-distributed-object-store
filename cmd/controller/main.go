@@ -21,6 +21,8 @@ import (
 func main() {
 	cfg := config.Load()
 	httpx.SetupLogging(cfg.LogLevel, "controller")
+	// keep recent events in memory for the dashboard's live feed
+	slog.SetDefault(slog.New(controller.EventHandler(slog.Default().Handler())))
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

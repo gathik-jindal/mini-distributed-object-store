@@ -72,6 +72,7 @@ func testConfig(dir string) config.Config {
 	cfg.OrphanMinAge = 0
 	cfg.HTTPTimeout = 5 * time.Second
 	cfg.DBPath = filepath.Join(dir, "ctl", "meta.db")
+	cfg.DemoTools = true
 	return cfg
 }
 
@@ -88,7 +89,7 @@ func newCluster(t *testing.T, dir string, mods ...func(*config.Config)) *testClu
 		if err != nil {
 			t.Fatal(err)
 		}
-		fl := &flaky{h: (&worker.Server{WorkerID: id, Store: st}).Routes()}
+		fl := &flaky{h: (&worker.Server{WorkerID: id, Store: st, DemoTools: true}).Routes()}
 		tw := &testWorker{id: id, store: st, fl: fl, srv: httptest.NewServer(fl)}
 		tc.workers[id] = tw
 		tc.ids = append(tc.ids, id)
