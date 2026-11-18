@@ -43,7 +43,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              fmt.Sprintf("%s:%d", cfg.Host, cfg.Port),
-		Handler:           (&worker.Server{WorkerID: id, Store: cs}).Routes(),
+		Handler:           (&worker.Server{WorkerID: id, Store: cs, DemoTools: cfg.DemoTools}).Routes(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {

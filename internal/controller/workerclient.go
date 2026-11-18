@@ -145,6 +145,12 @@ func (c *WorkerClient) Inventory(ctx context.Context, base, workerID string, ver
 	return inv, err
 }
 
+// CorruptChunk asks a worker (running with DEMO_TOOLS on) to damage its copy of a chunk.
+func (c *WorkerClient) CorruptChunk(ctx context.Context, base, chunkID string) error {
+	var out map[string]string
+	return c.getJSON(ctx, c.timeout, http.MethodPost, base+"/internal/chunks/"+chunkID+"/corrupt", &out)
+}
+
 // Scrub asks a worker to re-hash its chunks now.
 func (c *WorkerClient) Scrub(ctx context.Context, base string) (api.ScrubResult, error) {
 	var res api.ScrubResult

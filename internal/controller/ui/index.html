@@ -1,0 +1,973 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Object Store Dashboard</title>
+<style>
+:root {
+  --bg: #f5f6f8; --panel: #ffffff; --panel2: #f0f2f5; --text: #1c2230; --muted: #667085; --line: #e2e5ea;
+  --accent: #2f6fde; --accent-ink: #ffffff;
+  --ok: #1f9d55; --ok-bg: #e3f5ea; --warn: #b7791f; --warn-bg: #fdf3dc; --bad: #d64545; --bad-bg: #fde8e8;
+  --info: #5b5bd6; --info-bg: #ececfd; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1218; --panel: #171b23; --panel2: #1e232d; --text: #e6e9ef; --muted: #9aa3b2; --line: #2a303c;
+    --accent: #5b8def; --ok: #3ccf7d; --ok-bg: #143322; --warn: #e0a83a; --warn-bg: #3a2d12; --bad: #f06a6a; --bad-bg: #3d1a1a;
+    --info: #9a9af5; --info-bg: #23234a;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1218; --panel: #171b23; --panel2: #1e232d; --text: #e6e9ef; --muted: #9aa3b2; --line: #2a303c;
+  --accent: #5b8def; --ok: #3ccf7d; --ok-bg: #143322; --warn: #e0a83a; --warn-bg: #3a2d12; --bad: #f06a6a; --bad-bg: #3d1a1a;
+  --info: #9a9af5; --info-bg: #23234a;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif; }
+code, .mono { font-family: var(--mono); font-size: 12.5px; }
+h1 { font-size: 17px; margin: 0; }
+h2 { font-size: 18px; margin: 0 0 4px; }
+h3 { font-size: 14px; margin: 0 0 10px; }
+p { margin: 6px 0; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+
+header { display: flex; align-items: center; gap: 14px; padding: 10px 18px; background: var(--panel);
+  border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
+.spacer { flex: 1; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-weight: 600; font-size: 12.5px; }
+.pill.ok { background: var(--ok-bg); color: var(--ok); } .pill.warn { background: var(--warn-bg); color: var(--warn); }
+.pill.bad { background: var(--bad-bg); color: var(--bad); } .pill.info { background: var(--info-bg); color: var(--info); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; display: inline-block; }
+
+.workers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 12px 18px 0; }
+.wcard { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px;
+  border-left: 4px solid var(--ok); transition: opacity .2s; }
+.wcard.SUSPECT { border-left-color: var(--warn); } .wcard.DEAD { border-left-color: var(--bad); opacity: .75; }
+.wcard .top { display: flex; justify-content: space-between; align-items: center; }
+.wcard .name { font-weight: 700; }
+.wcard .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.wcard .stats b { color: var(--text); font-weight: 600; }
+
+.layout { display: grid; grid-template-columns: 200px minmax(0, 1fr) 330px; gap: 12px; padding: 12px 18px 18px; align-items: start; }
+nav { display: flex; flex-direction: column; gap: 4px; position: sticky; top: 64px; }
+nav button { text-align: left; background: transparent; border: 0; padding: 8px 10px; border-radius: 8px; color: var(--text);
+  font: inherit; cursor: pointer; }
+nav button:hover { background: var(--panel2); }
+nav button.active { background: var(--accent); color: var(--accent-ink); }
+nav .num { display: inline-block; width: 20px; font-weight: 700; opacity: .8; }
+
+.panel { display: none; } .panel.active { display: block; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 12px; }
+.card.tight { padding: 10px 12px; }
+.lead { margin-bottom: 12px; }
+.req { border-left: 3px solid var(--info); padding: 6px 10px; background: var(--info-bg); border-radius: 6px; margin: 8px 0 0; font-size: 13px; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+
+button.btn, a.btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--panel2);
+  color: var(--text); padding: 6px 11px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; }
+button.btn:hover, a.btn:hover { border-color: var(--accent); }
+button.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.btn.danger { color: var(--bad); border-color: var(--bad); background: transparent; }
+button.btn:disabled { opacity: .5; cursor: not-allowed; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+input[type=text], select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); }
+input[type=file] { font: inherit; }
+select { max-width: 100%; }
+
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+th { font-size: 12px; color: var(--muted); font-weight: 600; }
+td.num, th.num { text-align: right; }
+.kv td:first-child { color: var(--muted); width: 170px; }
+
+.badge { display: inline-block; padding: 1px 7px; border-radius: 6px; font-size: 11.5px; font-weight: 700; letter-spacing: .2px; }
+.badge.OK, .badge.ALIVE { background: var(--ok-bg); color: var(--ok); }
+.badge.SUSPECT, .badge.STALE { background: var(--warn-bg); color: var(--warn); }
+.badge.DEAD, .badge.CORRUPT, .badge.MISSING { background: var(--bad-bg); color: var(--bad); }
+
+.result { margin-top: 10px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); }
+.result.ok { border-color: var(--ok); background: var(--ok-bg); }
+.result.bad { border-color: var(--bad); background: var(--bad-bg); }
+.result .big { font-size: 16px; font-weight: 700; }
+.result.ok .big { color: var(--ok); } .result.bad .big { color: var(--bad); }
+pre { margin: 6px 0 0; white-space: pre-wrap; word-break: break-all; font-family: var(--mono); font-size: 12px; }
+
+.strip { display: flex; gap: 3px; margin: 10px 0; min-height: 54px; }
+.strip .chunk { background: var(--info-bg); border: 1px solid var(--info); color: var(--info); border-radius: 6px; padding: 4px 6px;
+  font-size: 11.5px; overflow: hidden; white-space: nowrap; min-width: 36px; }
+.strip .chunk b { display: block; font-size: 12.5px; }
+.bars .bar { display: grid; grid-template-columns: 80px minmax(0, 1fr) 70px; gap: 8px; align-items: center; margin: 5px 0; }
+.bars .track { background: var(--panel2); border-radius: 6px; height: 16px; overflow: hidden; }
+.bars .fill { background: var(--accent); height: 100%; transition: width .3s; }
+
+.matrix td, .matrix th { text-align: center; }
+.matrix td:first-child, .matrix th:first-child { text-align: left; }
+.matrix .empty { color: var(--line); }
+
+.cmd { display: flex; align-items: center; gap: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px;
+  padding: 6px 8px; margin: 6px 0; }
+.cmd code { flex: 1; }
+.steps { margin: 0; padding-left: 20px; } .steps li { margin: 4px 0; }
+.banner { padding: 12px 14px; border-radius: var(--radius); font-weight: 600; margin-bottom: 12px; display: flex; gap: 10px; align-items: center; }
+.banner.ok { background: var(--ok-bg); color: var(--ok); } .banner.warn { background: var(--warn-bg); color: var(--warn); }
+.banner.bad { background: var(--bad-bg); color: var(--bad); }
+.stats4 { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.stat { background: var(--panel2); border-radius: 8px; padding: 8px; }
+.stat .v { font-size: 20px; font-weight: 700; } .stat .l { font-size: 11.5px; color: var(--muted); }
+.stat.ok .v { color: var(--ok); } .stat.warn .v { color: var(--warn); } .stat.bad .v { color: var(--bad); }
+
+aside { position: sticky; top: 64px; }
+.feed { max-height: calc(100vh - 210px); overflow: auto; }
+.ev { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+.ev .t { color: var(--muted); font-family: var(--mono); margin-right: 6px; }
+.ev .m { font-weight: 700; }
+.ev.WARN .m { color: var(--warn); } .ev.ERROR .m { color: var(--bad); } .ev.INFO .m { color: var(--info); }
+.ev .a { color: var(--muted); font-family: var(--mono); font-size: 11.5px; word-break: break-all; }
+.offline { display: none; background: var(--bad); color: #fff; padding: 8px 18px; font-weight: 600; }
+.offline.show { display: block; }
+.arch { display: grid; gap: 8px; text-align: center; font-size: 12.5px; }
+.arch .box { border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--panel2); }
+.arch .ws { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.arch .arrow { color: var(--muted); }
+@media (max-width: 1150px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  nav { flex-direction: row; flex-wrap: wrap; position: static; }
+  aside { position: static; }
+  .workers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid2 { grid-template-columns: minmax(0, 1fr); }
+  .stats4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  header, .workers, .layout { padding-left: 16px; padding-right: 16px; }
+  .workers { grid-template-columns: minmax(0, 1fr); }
+  .stats4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  table { display: block; overflow-x: auto; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Mini Distributed Object Store <span class="muted" style="font-weight:400">· demo dashboard</span></h1>
+  <span id="hdr-rf" class="pill info">loading…</span>
+  <span class="spacer"></span>
+  <span id="hdr-poll" class="small muted"></span>
+  <button class="btn" id="theme-btn" title="Toggle light/dark">◐</button>
+</header>
+<div id="offline" class="offline">Controller unreachable: is the stack running? (<code>make up</code>)</div>
+
+<section class="workers" id="workers"></section>
+
+<div class="layout">
+  <nav id="nav">
+    <button data-tab="overview" class="active"><span class="num">·</span>Overview</button>
+    <button data-tab="storage"><span class="num">1</span>Object storage</button>
+    <button data-tab="chunking"><span class="num">2</span>Chunking</button>
+    <button data-tab="replication"><span class="num">3</span>Replication</button>
+    <button data-tab="metadata"><span class="num">4</span>Metadata</button>
+    <button data-tab="failure"><span class="num">5</span>Worker failure</button>
+    <button data-tab="integrity"><span class="num">6</span>Data integrity</button>
+  </nav>
+
+  <main>
+    <!-- ============================================================ overview -->
+    <div class="panel active" id="p-overview">
+      <div class="card lead">
+        <h2>Overview</h2>
+        <p class="muted">One controller, four storage workers, 1&nbsp;MiB chunks, two copies of every chunk.
+          Each tab is one of the six demonstrations in §10 of the brief. The worker cards above, the replication status in the header
+          and the event feed on the right update every second.</p>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h3>Architecture</h3>
+          <div class="arch">
+            <div class="box">Client: this dashboard · <code>dosctl</code> · curl</div>
+            <div class="arrow">↓ HTTP :8000 /api/v1/*</div>
+            <div class="box"><b>Controller</b><br><span class="small muted">REST API · chunker · placement · read path · failure detector · repair · reconciliation · GC · SQLite metadata</span></div>
+            <div class="arrow">↓ /internal/chunks/* &nbsp;&nbsp; ↑ register + heartbeat every 2 s</div>
+            <div class="ws"><div class="box">worker1</div><div class="box">worker2</div><div class="box">worker3</div><div class="box">worker4</div></div>
+            <div class="small muted">each worker: chunk files + checksum sidecars on its own persistent volume</div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Configuration</h3>
+          <table class="kv" id="cfg"></table>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Cluster replication</h3>
+        <div id="ov-report"></div>
+      </div>
+    </div>
+
+    <!-- ============================================================ 1 storage -->
+    <div class="panel" id="p-storage">
+      <div class="card lead">
+        <h2>1 · Object storage</h2>
+        <p class="muted">Upload any file, download it back, and check that it is byte-for-byte identical. The browser computes the file's
+          SHA-256 before upload and again after download.</p>
+        <div class="req">Brief §10: "Upload and retrieve an object; verify that the retrieved object matches the original."</div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h3>Upload</h3>
+          <div class="row"><input type="file" id="up-file"></div>
+          <p class="small muted" id="up-local"></p>
+          <h3 style="margin-top:12px">Custom metadata <span class="muted small">(optional)</span></h3>
+          <div id="up-meta"></div>
+          <div class="row" style="margin-top:6px">
+            <button class="btn" id="up-add-meta">+ key/value</button>
+            <span class="spacer"></span>
+            <button class="btn primary" id="up-go" disabled>Upload</button>
+          </div>
+          <div id="up-result"></div>
+        </div>
+        <div class="card">
+          <h3>Download &amp; verify</h3>
+          <p class="small muted">Pick an object in the list below, or use the one you just uploaded.</p>
+          <div class="row"><select id="dl-pick" class="obj-pick"></select><button class="btn primary" id="dl-verify">Download &amp; verify</button>
+            <a class="btn" id="dl-save" href="#" download>Save file</a></div>
+          <div id="dl-result"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between"><h3 style="margin:0">Stored objects <span id="list-total" class="muted small"></span></h3>
+          <div class="row"><button class="btn" id="list-prev">‹ Prev</button><span id="list-page" class="small muted"></span><button class="btn" id="list-next">Next ›</button></div></div>
+        <table id="list-table"></table>
+      </div>
+    </div>
+
+    <!-- ============================================================ 2 chunking -->
+    <div class="panel" id="p-chunking">
+      <div class="card lead">
+        <h2>2 · Chunking &amp; distribution</h2>
+        <p class="muted">Objects are split into 1&nbsp;MiB chunks; the last chunk may be smaller. Each chunk has a unique, ordered ID
+          (<code>{object_id}-c00000</code>, <code>-c00001</code>, …), and rendezvous hashing spreads the chunks across all workers.</p>
+        <div class="req">Brief §10: "Upload an object larger than 1&nbsp;MB; demonstrate chunking and distribution across workers."</div>
+      </div>
+      <div class="card">
+        <div class="row"><b>Object</b><select class="obj-pick" id="ch-pick"></select></div>
+        <div id="ch-body" style="margin-top:10px"></div>
+      </div>
+    </div>
+
+    <!-- ============================================================ 3 replication -->
+    <div class="panel" id="p-replication">
+      <div class="card lead">
+        <h2>3 · Replication</h2>
+        <p class="muted">Every chunk has two copies, always on two different workers. The matrix shows where each copy lives and its state.</p>
+        <div class="req">Brief §10: "Demonstrate that each chunk has two copies and show where the copies are stored."</div>
+      </div>
+      <div class="card">
+        <div class="row"><b>Object</b><select class="obj-pick" id="rep-pick"></select></div>
+        <div id="rep-verdict" style="margin-top:10px"></div>
+        <div id="rep-matrix"></div>
+      </div>
+      <div class="card">
+        <h3>Whole cluster</h3>
+        <div id="rep-report"></div>
+      </div>
+    </div>
+
+    <!-- ============================================================ 4 metadata -->
+    <div class="panel" id="p-metadata">
+      <div class="card lead">
+        <h2>4 · Metadata</h2>
+        <p class="muted">System metadata is kept by the controller. Custom key/value metadata can be added, changed or removed with
+          <code>PATCH</code>. That only updates the database row: the object's chunks are not re-uploaded or touched.</p>
+        <div class="req">Brief §10: "Upload custom metadata; retrieve and modify metadata without re-uploading the object."</div>
+      </div>
+      <div class="card">
+        <div class="row"><b>Object</b><select class="obj-pick" id="md-pick"></select><button class="btn" id="md-reload">Reload</button></div>
+      </div>
+      <div class="grid2">
+        <div class="card"><h3>System metadata</h3><table class="kv" id="md-system"></table></div>
+        <div class="card">
+          <h3>Custom metadata</h3>
+          <div id="md-editor"></div>
+          <div class="row" style="margin-top:8px"><button class="btn" id="md-add">+ key/value</button><span class="spacer"></span>
+            <button class="btn primary" id="md-save">Save (PATCH)</button></div>
+          <div id="md-result"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============================================================ 5 failure -->
+    <div class="panel" id="p-failure">
+      <div class="card lead">
+        <h2>5 · Worker failure</h2>
+        <p class="muted">Stop a worker container from a terminal. The controller notices the missing heartbeats, keeps serving the object
+          from the surviving copies, re-creates the lost copies, and trims the extras when the worker comes back.</p>
+        <div class="req">Brief §7: "Show the system's behavior before, during, and after the failure, including whether the required replication factor is maintained."</div>
+      </div>
+      <div id="fail-banner"></div>
+      <div class="grid2">
+        <div class="card">
+          <h3>Run in a terminal</h3>
+          <div class="row small"><span class="muted">worker</span>
+            <select id="fail-worker"><option>worker1</option><option selected>worker2</option><option>worker3</option><option>worker4</option></select></div>
+          <div id="fail-cmds"></div>
+          <ol class="steps small" id="fail-steps"></ol>
+        </div>
+        <div class="card">
+          <h3>Is the object still retrievable?</h3>
+          <div class="row"><select class="obj-pick" id="fail-pick"></select><button class="btn primary" id="fail-verify">Download &amp; verify now</button></div>
+          <div id="fail-result"></div>
+          <h3 style="margin-top:14px">Replication factor</h3>
+          <div id="fail-rf"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Copies of this object's chunks (live)</h3>
+        <div id="fail-matrix"></div>
+      </div>
+      <div class="card">
+        <h3>Failure timeline</h3>
+        <div id="fail-timeline" class="small"></div>
+      </div>
+    </div>
+
+    <!-- ============================================================ 6 integrity -->
+    <div class="panel" id="p-integrity">
+      <div class="card lead">
+        <h2>6 · Data integrity</h2>
+        <p class="muted">Each chunk's SHA-256 is checked when it is written, on every read, and by a background scrub on every worker.
+          A corrupt copy is never returned: the other copy is served and the bad one is rewritten. If every copy is corrupt, the API returns
+          <code>500 DATA_CORRUPTED</code> instead of bad data.</p>
+        <div class="req">Brief §10: "Intentionally corrupt stored data and demonstrate detection and handling of the corruption."</div>
+      </div>
+      <div class="card">
+        <div class="row"><b>Object</b><select class="obj-pick" id="in-pick"></select><b>Chunk</b><select id="in-chunk"></select></div>
+        <div id="in-replicas" style="margin-top:10px"></div>
+      </div>
+      <div class="card">
+        <h3>Detect &amp; handle</h3>
+        <div class="row">
+          <button class="btn primary" id="in-read">(a) Download &amp; verify: read path</button>
+          <button class="btn" id="in-scrub">(b) Run scrub on all workers</button>
+          <button class="btn danger" id="in-all">(c) Corrupt ALL copies of this chunk, then download</button>
+        </div>
+        <div id="in-result"></div>
+      </div>
+      <div class="card">
+        <h3>Integrity events</h3>
+        <div id="in-events" class="small"></div>
+      </div>
+    </div>
+  </main>
+
+  <aside>
+    <div class="card tight">
+      <div class="row" style="justify-content:space-between"><h3 style="margin:0">Controller events</h3>
+        <input type="text" id="ev-filter" placeholder="filter" style="width:110px"></div>
+      <div class="feed" id="feed"></div>
+    </div>
+  </aside>
+</div>
+
+<script>
+"use strict";
+// ------------------------------------------------------------------ helpers
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const tail = (s, n) => (s && s.length > n ? "…" + s.slice(-n) : s || "");
+function fmtBytes(n) {
+  if (n == null) return "-";
+  const u = ["B", "KiB", "MiB", "GiB", "TiB"]; let i = 0, f = n;
+  while (f >= 1024 && i < u.length - 1) { f /= 1024; i++; }
+  return i === 0 ? `${n} B` : `${f.toFixed(1)} ${u[i]}`;
+}
+const badge = s => `<span class="badge ${esc(s)}">${esc(s)}</span>`;
+const hms = iso => (iso || "").slice(11, 19);
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, opts);
+  const ct = r.headers.get("content-type") || "";
+  const body = ct.includes("json") ? await r.json() : await r.text();
+  if (!r.ok) {
+    const e = new Error(body?.error?.message || r.statusText);
+    e.status = r.status; e.code = body?.error?.code; e.body = body;
+    throw e;
+  }
+  return body;
+}
+const postJSON = (path, data) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+
+// SHA-256: WebCrypto when available (localhost), else a pure-JS fallback (plain-http LAN access)
+const K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]);
+function sha256Fallback(bytes) {
+  const H = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+  const l = bytes.length, total = ((l + 9 + 63) >> 6) << 6;
+  const m = new Uint8Array(total); m.set(bytes); m[l] = 0x80;
+  const dv = new DataView(m.buffer);
+  dv.setUint32(total - 4, (l * 8) >>> 0); dv.setUint32(total - 8, Math.floor(l / 0x20000000));
+  const W = new Uint32Array(64);
+  for (let o = 0; o < total; o += 64) {
+    for (let i = 0; i < 16; i++) W[i] = dv.getUint32(o + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const a = W[i - 15], b = W[i - 2];
+      const s0 = ((a >>> 7) | (a << 25)) ^ ((a >>> 18) | (a << 14)) ^ (a >>> 3);
+      const s1 = ((b >>> 17) | (b << 15)) ^ ((b >>> 19) | (b << 13)) ^ (b >>> 10);
+      W[i] = (W[i - 16] + s0 + W[i - 7] + s1) | 0;
+    }
+    let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+    for (let i = 0; i < 64; i++) {
+      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+      const t1 = (h + S1 + ((e & f) ^ (~e & g)) + K[i] + W[i]) | 0;
+      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+      const t2 = (S0 + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    H[0] += a; H[1] += b; H[2] += c; H[3] += d; H[4] += e; H[5] += f; H[6] += g; H[7] += h;
+  }
+  return [...H].map(x => x.toString(16).padStart(8, "0")).join("");
+}
+async function sha256Hex(buf) {
+  if (window.crypto && crypto.subtle) {
+    const d = await crypto.subtle.digest("SHA-256", buf);
+    return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  return sha256Fallback(new Uint8Array(buf));
+}
+
+async function copyText(text, btn) {
+  try { await navigator.clipboard.writeText(text); btn.textContent = "Copied"; }
+  catch { btn.textContent = "Select & copy"; }
+  setTimeout(() => (btn.textContent = "Copy"), 1200);
+}
+function cmdBox(cmd) {
+  return `<div class="cmd"><code>${esc(cmd)}</code><button class="btn" data-copy="${esc(cmd)}">Copy</button></div>`;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-copy]");
+  if (b) copyText(b.dataset.copy, b);
+});
+
+// ------------------------------------------------------------------ state
+const S = {
+  info: null, workers: [], report: null, objects: [], selected: null, meta: null, metaFor: null,
+  lastSeq: 0, events: [], originals: new Map(), page: 0, pageSize: 10, listTotal: 0, tab: "overview",
+  pendingFile: null, lastReachable: true,
+};
+const WORKER_IDS = () => S.workers.map(w => w.worker_id);
+
+// ------------------------------------------------------------------ theme + tabs
+const themeKey = "dos-theme";
+try { const t = localStorage.getItem(themeKey); if (t) document.documentElement.dataset.theme = t; } catch {}
+$("#theme-btn").onclick = () => {
+  const cur = document.documentElement.dataset.theme ||
+    (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  const next = cur === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem(themeKey, next); } catch {}
+};
+function showTab(tab) {
+  S.tab = tab;
+  $$("#nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  $$(".panel").forEach(p => p.classList.toggle("active", p.id === "p-" + tab));
+  try { history.replaceState(null, "", "#" + tab); } catch {}
+  renderTab(true);
+}
+$$("#nav button").forEach(b => (b.onclick = () => showTab(b.dataset.tab)));
+
+// ------------------------------------------------------------------ polling
+async function poll() {
+  try {
+    const [w, rep, ev] = await Promise.all([
+      api("/api/v1/cluster/workers"),
+      api("/api/v1/cluster/replication?details=true&limit=50"),
+      api(`/api/v1/cluster/events?after=${S.lastSeq}`),
+    ]);
+    S.workers = w.workers; S.report = rep;
+    if (ev.events.length) { S.events.push(...ev.events); S.events = S.events.slice(-400); }
+    S.lastSeq = ev.last_seq;
+    if (!S.lastReachable) { S.lastReachable = true; refreshObjects(); }
+    $("#offline").classList.remove("show");
+    $("#hdr-poll").textContent = "live · " + new Date().toLocaleTimeString();
+  } catch (e) {
+    S.lastReachable = false;
+    $("#offline").classList.add("show");
+    $("#hdr-poll").textContent = "offline";
+  }
+  renderWorkers(); renderHeader(); renderFeed(); renderTab(false);
+}
+async function refreshObjects() {
+  try {
+    const all = await api("/api/v1/objects?limit=1000&offset=0");
+    S.objects = all.items.slice().reverse(); // newest first
+    if (S.selected && !S.objects.some(o => o.object_id === S.selected)) S.selected = null;
+    if (!S.selected && S.objects.length) S.selected = S.objects[0].object_id;
+    renderPickers(); renderList();
+    await loadMeta(true);
+  } catch {}
+}
+async function loadMeta(force) {
+  if (!S.selected) { S.meta = null; S.metaFor = null; return; }
+  try {
+    S.meta = await api(`/api/v1/objects/${S.selected}/metadata`);
+    S.metaFor = S.selected;
+  } catch (e) {
+    if (e.status === 404) { S.meta = null; refreshObjects(); }
+  }
+}
+let metaTick = 0;
+setInterval(async () => {
+  metaTick++;
+  if (["chunking", "replication", "failure", "integrity"].includes(S.tab) && S.selected) {
+    await loadMeta(false); renderTab(false);
+  }
+  if (metaTick % 5 === 0) refreshObjects();
+}, 1500);
+
+// ------------------------------------------------------------------ shared renderers
+function renderHeader() {
+  const r = S.report, el = $("#hdr-rf");
+  if (!r) return;
+  if (r.total_chunks === 0) { el.className = "pill info"; el.innerHTML = `<span class="dot"></span>No objects stored yet`; return; }
+  const ok = r.healthy === r.total_chunks && r.over_replicated === 0;
+  if (ok) { el.className = "pill ok"; el.innerHTML = `<span class="dot"></span>RF=${r.replication_factor} maintained · ${r.total_chunks} chunks healthy`; }
+  else if (r.unavailable > 0) { el.className = "pill bad"; el.innerHTML = `<span class="dot"></span>${r.unavailable} chunk(s) unavailable · ${r.under_replicated} under-replicated`; }
+  else { el.className = "pill warn"; el.innerHTML = `<span class="dot"></span>${r.under_replicated} under-replicated · ${r.over_replicated} over · ${r.corrupt} corrupt`; }
+}
+function renderWorkers() {
+  $("#workers").innerHTML = S.workers.map(w => `
+    <div class="wcard ${esc(w.status)}">
+      <div class="top"><span class="name">${esc(w.worker_id)}</span>${badge(w.status)}</div>
+      <div class="stats">
+        <span>heartbeat <b>${w.seconds_since_heartbeat == null ? "-" : w.seconds_since_heartbeat.toFixed(1) + "s"}</b> ago</span>
+        <span>used <b>${fmtBytes(w.used_bytes)}</b></span>
+        <span>chunks on disk <b>${w.chunk_count}</b></span>
+        <span>OK replicas <b>${w.replicas_ok}</b></span>
+      </div>
+    </div>`).join("") || `<div class="muted">No workers registered yet.</div>`;
+}
+function reportHTML(r) {
+  if (!r) return "";
+  const ok = r.healthy === r.total_chunks && r.over_replicated === 0;
+  const cell = (v, l, cls) => `<div class="stat ${cls}"><div class="v">${v}</div><div class="l">${l}</div></div>`;
+  let h = `<div class="stats4">
+    ${cell(r.total_chunks, "total chunks", "")}
+    ${cell(r.healthy, "healthy (2 live copies)", "ok")}
+    ${cell(r.under_replicated, "under-replicated", r.under_replicated ? "warn" : "")}
+    ${cell(r.over_replicated, "over-replicated", r.over_replicated ? "warn" : "")}
+    ${cell(r.corrupt, "with a corrupt copy", r.corrupt ? "bad" : "")}
+    ${cell(r.unavailable, "unavailable", r.unavailable ? "bad" : "")}
+    ${cell(r.pending_deletes, "pending deletes", "")}</div>`;
+  h += `<p class="${ok ? "" : "muted"}" style="margin-top:10px">${ok || r.total_chunks === 0
+    ? "✓ Every chunk has exactly " + r.replication_factor + " OK copies on ALIVE workers."
+    : "Repair loop is restoring the replication factor (runs every " + (S.info?.repair_interval_s ?? 5) + " s)."}</p>`;
+  const probs = r.problem_chunks || [];
+  if (probs.length) {
+    h += `<table><tr><th>chunk</th><th class="num">live OK</th><th>replicas</th></tr>` +
+      probs.slice(0, 15).map(c => `<tr><td class="mono">${esc(tail(c.chunk_id, 14))}</td><td class="num">${c.live_ok_replicas}</td>
+        <td>${c.replicas.map(x => `${esc(x.worker_id)} ${badge(x.state)} ${badge(x.worker_status)}`).join(" &nbsp; ")}</td></tr>`).join("") +
+      `</table>` + (probs.length > 15 ? `<p class="small muted">… and ${probs.length - 15} more</p>` : "");
+  }
+  return h;
+}
+function renderPickers() {
+  const opts = S.objects.map(o => `<option value="${esc(o.object_id)}">${esc(o.name)} · ${fmtBytes(o.size)} · ${esc(o.object_id.slice(0, 8))}</option>`).join("");
+  $$(".obj-pick").forEach(sel => {
+    const html = opts || `<option value="">(no objects: upload one in tab 1)</option>`;
+    if (sel.dataset.html !== html) { sel.innerHTML = html; sel.dataset.html = html; }
+    sel.value = S.selected || "";
+  });
+}
+document.addEventListener("change", async e => {
+  if (e.target.classList.contains("obj-pick")) {
+    S.selected = e.target.value || null; renderPickers();
+    await loadMeta(true); renderTab(true);
+  }
+});
+function matrixHTML(meta) {
+  if (!meta) return `<p class="muted">Select an object.</p>`;
+  if (!meta.chunks.length) return `<p class="muted">Empty object (0 bytes, 0 chunks).</p>`;
+  const ws = WORKER_IDS();
+  const st = Object.fromEntries(S.workers.map(w => [w.worker_id, w.status]));
+  let h = `<table class="matrix"><tr><th>chunk</th><th>size</th>${ws.map(w => `<th>${esc(w)}<br>${badge(st[w])}</th>`).join("")}<th>copies</th></tr>`;
+  for (const c of meta.chunks) {
+    const by = Object.fromEntries(c.replicas.map(r => [r.worker_id, r]));
+    const live = c.replicas.filter(r => r.state === "OK" && r.worker_status === "ALIVE");
+    const distinct = new Set(live.map(r => r.worker_id)).size;
+    const good = live.length === meta.replication_factor && distinct === live.length;
+    h += `<tr><td class="mono">c${String(c.index).padStart(5, "0")}</td><td>${fmtBytes(c.size)}</td>` +
+      ws.map(w => `<td>${by[w] ? badge(by[w].state) : '<span class="empty">·</span>'}</td>`).join("") +
+      `<td>${good ? `<span class="badge OK">${live.length} ✓</span>` : `<span class="badge SUSPECT">${live.length} live</span>`}</td></tr>`;
+  }
+  return h + `</table>`;
+}
+
+// ------------------------------------------------------------------ feed
+function evLine(e) {
+  const a = Object.entries(e.attrs || {}).filter(([k]) => k !== "replicas")
+    .map(([k, v]) => `${k}=${typeof v === "string" && v.length > 24 ? tail(v, 18) : (typeof v === "object" ? JSON.stringify(v) : v)}`).join(" ");
+  return `<div class="ev ${esc(e.level)}"><span class="t">${hms(e.time)}</span><span class="m">${esc(e.msg)}</span><div class="a">${esc(a)}</div></div>`;
+}
+function renderFeed() {
+  const f = $("#ev-filter").value.trim().toLowerCase();
+  const evs = S.events.filter(e => !f || (e.msg + " " + JSON.stringify(e.attrs)).toLowerCase().includes(f)).slice(-150).reverse();
+  const html = evs.map(evLine).join("") || `<p class="muted small">No events yet.</p>`;
+  const feed = $("#feed");
+  if (feed.dataset.html !== html) { feed.innerHTML = html; feed.dataset.html = html; }
+}
+$("#ev-filter").oninput = renderFeed;
+function eventsMatching(re, n = 40) {
+  return S.events.filter(e => re.test(e.msg)).slice(-n).reverse();
+}
+
+// ------------------------------------------------------------------ download + verify (shared)
+async function downloadAndVerify(id, out) {
+  out.innerHTML = `<div class="result">Downloading…</div>`;
+  const t0 = performance.now();
+  let r;
+  try { r = await fetch(`/api/v1/objects/${id}`); }
+  catch (e) { out.innerHTML = `<div class="result bad"><div class="big">Request failed</div>${esc(e.message)}</div>`; return; }
+  if (!r.ok) {
+    let body = await r.text();
+    try { body = JSON.stringify(JSON.parse(body), null, 2); } catch {}
+    out.innerHTML = `<div class="result bad"><div class="big">HTTP ${r.status}: no data returned</div>
+      <p>The controller refused to return the object rather than send bad or incomplete data.</p><pre>${esc(body)}</pre></div>`;
+    return;
+  }
+  const etag = (r.headers.get("etag") || "").replace(/"/g, "");
+  const ctype = r.headers.get("content-type");
+  let buf;
+  try { buf = await r.arrayBuffer(); }
+  catch (e) { out.innerHTML = `<div class="result bad"><div class="big">Download cut off mid-stream</div>${esc(e.message)}</div>`; return; }
+  const ms = Math.round(performance.now() - t0);
+  const got = await sha256Hex(buf);
+  const orig = S.originals.get(id);
+  const match = got === etag && (!orig || orig.sha === got);
+  out.innerHTML = `<div class="result ${match ? "ok" : "bad"}">
+    <div class="big">${match ? "✓ MATCH: identical to the original" : "✗ MISMATCH"}</div>
+    <table class="kv small">
+      <tr><td>bytes received</td><td>${buf.byteLength.toLocaleString()} (${fmtBytes(buf.byteLength)}) in ${ms} ms</td></tr>
+      <tr><td>Content-Type</td><td>${esc(ctype)}</td></tr>
+      <tr><td>SHA-256 of download</td><td class="mono">${esc(got)}</td></tr>
+      <tr><td>ETag (stored checksum)</td><td class="mono">${esc(etag)}</td></tr>
+      ${orig ? `<tr><td>SHA-256 of original file</td><td class="mono">${esc(orig.sha)} ${orig.sha === got ? "✓" : "✗"}</td></tr>` : ""}
+    </table></div>`;
+}
+
+// ------------------------------------------------------------------ tab renderers
+function renderTab(full) {
+  ({ overview: renderOverview, storage: renderStorage, chunking: renderChunking, replication: renderReplication,
+     metadata: renderMetadata, failure: renderFailure, integrity: renderIntegrity })[S.tab]?.(full);
+}
+function renderOverview() {
+  const i = S.info;
+  if (i) $("#cfg").innerHTML = [
+    ["chunk size", `${fmtBytes(i.chunk_size)} (${i.chunk_size.toLocaleString()} bytes)`],
+    ["replication factor", i.replication_factor],
+    ["heartbeat interval", i.heartbeat_interval_s + " s"],
+    ["SUSPECT after", i.suspect_after_s + " s without heartbeat"],
+    ["DEAD after", i.dead_after_s + " s without heartbeat"],
+    ["re-replication grace", i.repair_grace_s + " s after DEAD"],
+    ["repair loop", "every " + i.repair_interval_s + " s and on events"],
+    ["background scrub", "every " + i.scrub_interval_s + " s per worker"],
+    ["demo tools", i.demo_tools ? "enabled (corrupt button in tab 6)" : "disabled"],
+  ].map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("");
+  $("#ov-report").innerHTML = reportHTML(S.report);
+}
+
+// ---- 1 storage
+function metaRow(k = "", v = "") {
+  const d = document.createElement("div"); d.className = "row"; d.style.marginBottom = "6px";
+  d.innerHTML = `<input type="text" placeholder="key" value="${esc(k)}" class="mk" style="width:38%">
+    <input type="text" placeholder="value" value="${esc(v)}" class="mv" style="flex:1"><button class="btn" title="remove">✕</button>`;
+  d.querySelector("button").onclick = () => d.remove();
+  return d;
+}
+$("#up-add-meta").onclick = () => $("#up-meta").append(metaRow());
+$("#up-meta").append(metaRow("owner", ""));
+$("#up-file").onchange = async () => {
+  const f = $("#up-file").files[0];
+  S.pendingFile = null; $("#up-go").disabled = true;
+  if (!f) { $("#up-local").textContent = ""; return; }
+  $("#up-local").textContent = `${f.name} · ${fmtBytes(f.size)} · computing SHA-256…`;
+  const sha = await sha256Hex(await f.arrayBuffer());
+  S.pendingFile = { file: f, sha };
+  const chunks = Math.ceil(f.size / (S.info?.chunk_size || 1048576));
+  $("#up-local").innerHTML = `${esc(f.name)} · ${fmtBytes(f.size)} · will be <b>${chunks}</b> chunk(s)<br><span class="mono">sha256 ${sha}</span>`;
+  $("#up-go").disabled = false;
+};
+$("#up-go").onclick = async () => {
+  const p = S.pendingFile; if (!p) return;
+  const meta = {};
+  $$("#up-meta .row").forEach(r => { const k = $(".mk", r).value.trim(), v = $(".mv", r).value; if (k && v !== "") meta[k] = v; });
+  const fd = new FormData();
+  fd.append("file", p.file, p.file.name);
+  if (Object.keys(meta).length) fd.append("metadata", JSON.stringify(meta));
+  $("#up-go").disabled = true;
+  $("#up-result").innerHTML = `<div class="result">Uploading ${esc(p.file.name)}…</div>`;
+  try {
+    const res = await api("/api/v1/objects", { method: "POST", body: fd });
+    S.originals.set(res.object_id, { sha: p.sha, name: p.file.name, size: p.file.size });
+    S.selected = res.object_id;
+    const same = res.checksum === p.sha;
+    $("#up-result").innerHTML = `<div class="result ${same ? "ok" : "bad"}"><div class="big">201 Created</div>
+      <table class="kv small">
+        <tr><td>object_id</td><td class="mono">${esc(res.object_id)}</td></tr>
+        <tr><td>content type</td><td>${esc(res.content_type)}</td></tr>
+        <tr><td>size</td><td>${fmtBytes(res.size)} → ${res.chunk_count} chunk(s)</td></tr>
+        <tr><td>server SHA-256</td><td class="mono">${esc(res.checksum)} ${same ? "✓ same as local file" : "✗ differs"}</td></tr>
+        <tr><td>custom metadata</td><td class="mono">${esc(JSON.stringify(res.custom_metadata))}</td></tr>
+      </table></div>`;
+    await refreshObjects();
+  } catch (e) {
+    $("#up-result").innerHTML = `<div class="result bad"><div class="big">HTTP ${e.status || ""} ${esc(e.code || "")}</div>${esc(e.message)}</div>`;
+  } finally { $("#up-go").disabled = false; }
+};
+$("#dl-verify").onclick = () => S.selected && downloadAndVerify(S.selected, $("#dl-result"));
+$("#list-prev").onclick = () => { S.page = Math.max(0, S.page - 1); renderList(); };
+$("#list-next").onclick = () => { if ((S.page + 1) * S.pageSize < S.objects.length) S.page++; renderList(); };
+async function renderList() {
+  // server-side pagination (GET /api/v1/objects?limit&offset), newest first
+  const total = S.objects.length;
+  const offset = Math.max(0, total - (S.page + 1) * S.pageSize);
+  const limit = Math.min(S.pageSize, total - S.page * S.pageSize);
+  let items = [];
+  if (limit > 0) {
+    try { items = (await api(`/api/v1/objects?limit=${limit}&offset=${offset}`)).items.reverse(); } catch {}
+  }
+  $("#list-total").textContent = `(${total})`;
+  $("#list-page").textContent = total ? `${S.page * S.pageSize + 1}–${Math.min(total, (S.page + 1) * S.pageSize)} of ${total}` : "";
+  $("#list-table").innerHTML = `<tr><th>name</th><th class="num">size</th><th>content type</th><th class="num">chunks</th><th>created</th><th></th></tr>` +
+    (items.map(o => `<tr><td>${esc(o.name)}<div class="small muted mono">${esc(o.object_id)}</div></td><td class="num">${fmtBytes(o.size)}</td>
+      <td>${esc(o.content_type)}</td><td class="num">${o.chunk_count}</td><td class="small">${esc(o.created_at.replace("T", " ").slice(0, 19))}</td>
+      <td style="white-space:nowrap"><button class="btn" data-act="verify" data-id="${esc(o.object_id)}">Verify</button>
+        <button class="btn danger" data-act="delete" data-id="${esc(o.object_id)}">Delete</button></td></tr>`).join("") ||
+      `<tr><td colspan="6" class="muted">No objects yet.</td></tr>`);
+}
+$("#list-table").onclick = async e => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const id = b.dataset.id;
+  if (b.dataset.act === "verify") {
+    S.selected = id; renderPickers(); await loadMeta(true);
+    downloadAndVerify(id, $("#dl-result"));
+  } else if (b.dataset.act === "delete") {
+    if (!confirm("Delete this object and all its chunks?")) return;
+    try { await api(`/api/v1/objects/${id}`, { method: "DELETE" }); } catch (err) { alert(err.message); }
+    await refreshObjects();
+  }
+};
+function renderStorage() {
+  $("#dl-save").href = S.selected ? `/api/v1/objects/${S.selected}` : "#";
+}
+
+// ---- 2 chunking
+function renderChunking() {
+  const m = S.meta, el = $("#ch-body");
+  if (!m) { el.innerHTML = `<p class="muted">Upload an object larger than 1 MiB in tab 1 (e.g. <code>samples/random-5.5MB.bin</code>), then select it.</p>`; return; }
+  const cs = m.chunk_size, n = m.chunks.length, last = n ? m.chunks[n - 1].size : 0;
+  let h = `<p><b>${esc(m.name)}</b> is ${fmtBytes(m.size)} (${m.size.toLocaleString()} bytes).
+    ⌈${m.size.toLocaleString()} / ${cs.toLocaleString()}⌉ = <b>${n} chunk(s)</b>` +
+    (n ? `; the last chunk is ${fmtBytes(last)}${last < cs ? " (smaller than 1 MiB)" : ""}.` : ".") + `</p>`;
+  if (n) {
+    h += `<div class="strip">` + m.chunks.map(c => `<div class="chunk" style="flex:${Math.max(c.size, cs / 12)} 1 0" title="${esc(c.chunk_id)}">
+      <b>c${String(c.index).padStart(5, "0")}</b>${fmtBytes(c.size)}</div>`).join("") + `</div>`;
+    const per = Object.fromEntries(WORKER_IDS().map(w => [w, []]));
+    m.chunks.forEach(c => c.replicas.forEach(r => (per[r.worker_id] ||= []).push(c.index)));
+    const max = Math.max(1, ...Object.values(per).map(a => a.length));
+    h += `<h3 style="margin-top:14px">Distribution: chunk copies of this object per worker</h3><div class="bars">` +
+      Object.entries(per).map(([w, idx]) => `<div class="bar"><span>${esc(w)}</span><div class="track"><div class="fill" style="width:${idx.length / max * 100}%"></div></div>
+        <span class="small">${idx.length} cop${idx.length === 1 ? "y" : "ies"}</span></div>`).join("") + `</div>`;
+    h += `<h3 style="margin-top:14px">Chunks in order</h3><table><tr><th>#</th><th>chunk_id</th><th class="num">size</th><th>sha256</th><th>stored on</th></tr>` +
+      m.chunks.map(c => `<tr><td>${c.index}</td><td class="mono small">${esc(c.chunk_id)}</td><td class="num">${fmtBytes(c.size)}</td>
+        <td class="mono small">${esc(c.checksum.slice(0, 16))}…</td><td>${c.replicas.map(r => esc(r.worker_id)).join(", ")}</td></tr>`).join("") + `</table>`;
+  }
+  el.innerHTML = h;
+}
+
+// ---- 3 replication
+function renderReplication() {
+  const m = S.meta;
+  if (m && m.chunks.length) {
+    const ok = m.chunks.every(c => {
+      const live = c.replicas.filter(r => r.state === "OK" && r.worker_status === "ALIVE");
+      return live.length === m.replication_factor && new Set(live.map(r => r.worker_id)).size === live.length;
+    });
+    $("#rep-verdict").innerHTML = `<div class="banner ${ok ? "ok" : "warn"}">${ok
+      ? `✓ All ${m.chunks.length} chunks have exactly ${m.replication_factor} copies, each on ${m.replication_factor} different ALIVE workers`
+      : "Some chunks don't have 2 live copies right now: see the matrix, and tab 5 if a worker is down"}</div>`;
+  } else $("#rep-verdict").innerHTML = "";
+  $("#rep-matrix").innerHTML = matrixHTML(m);
+  $("#rep-report").innerHTML = reportHTML(S.report);
+}
+
+// ---- 4 metadata
+let mdEditorFor = null, mdBefore = null;
+function renderMetadata(full) {
+  const m = S.meta;
+  if (!m) { $("#md-system").innerHTML = `<tr><td class="muted">Select an object.</td></tr>`; $("#md-editor").innerHTML = ""; return; }
+  $("#md-system").innerHTML = [
+    ["object_id", m.object_id], ["name", m.name], ["size", `${m.size.toLocaleString()} bytes (${fmtBytes(m.size)})`],
+    ["content_type", m.content_type], ["created_at", m.created_at], ["last_modified", m.last_modified],
+    ["checksum (sha256)", m.checksum], ["chunk_count", m.chunk_count], ["chunk_size", m.chunk_size.toLocaleString()],
+    ["replication_factor", m.replication_factor],
+  ].map(([k, v]) => `<tr><td>${esc(k)}</td><td class="${k.startsWith("checksum") || k === "object_id" ? "mono small" : ""}">${esc(v)}</td></tr>`).join("") +
+    `<tr><td>chunk locations</td><td class="small">${m.chunks.map(c => `c${c.index}: ${c.replicas.map(r => esc(r.worker_id)).join("+")}`).join(" · ") || "-"}</td></tr>`;
+  if (full || mdEditorFor !== m.object_id) {
+    mdEditorFor = m.object_id;
+    const ed = $("#md-editor"); ed.innerHTML = "";
+    const entries = Object.entries(m.custom_metadata || {});
+    entries.forEach(([k, v]) => ed.append(metaRow(k, String(v))));
+    if (!entries.length) ed.innerHTML = `<p class="muted small">No custom metadata yet: add a key.</p>`;
+  }
+}
+$("#md-add").onclick = () => { const ed = $("#md-editor"); if (ed.querySelector("p")) ed.innerHTML = ""; ed.append(metaRow()); };
+$("#md-reload").onclick = async () => { await loadMeta(true); renderMetadata(true); };
+$("#md-save").onclick = async () => {
+  const m = S.meta; if (!m) return;
+  const now = {};
+  $$("#md-editor .row").forEach(r => { const k = $(".mk", r).value.trim(); if (k) now[k] = $(".mv", r).value; });
+  const old = m.custom_metadata || {}, patch = {};
+  for (const [k, v] of Object.entries(now)) if (String(old[k]) !== v || !(k in old)) patch[k] = v;
+  for (const k of Object.keys(old)) if (!(k in now)) patch[k] = null;
+  if (!Object.keys(patch).length) { $("#md-result").innerHTML = `<div class="result">Nothing changed.</div>`; return; }
+  const before = { lm: m.last_modified, chunks: JSON.stringify(m.chunks.map(c => [c.chunk_id, c.checksum])) };
+  try {
+    const res = await api(`/api/v1/objects/${m.object_id}/metadata`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
+    S.meta = res;
+    const same = JSON.stringify(res.chunks.map(c => [c.chunk_id, c.checksum])) === before.chunks;
+    $("#md-result").innerHTML = `<div class="result ok"><div class="big">200 OK: metadata updated</div>
+      <table class="kv small">
+        <tr><td>PATCH body sent</td><td class="mono">${esc(JSON.stringify(patch))}</td></tr>
+        <tr><td>custom metadata now</td><td class="mono">${esc(JSON.stringify(res.custom_metadata))}</td></tr>
+        <tr><td>last_modified</td><td>${esc(before.lm)} → <b>${esc(res.last_modified)}</b></td></tr>
+        <tr><td>object data</td><td>${same ? "✓ chunks and checksums unchanged: no re-upload" : "changed"}</td></tr>
+      </table></div>`;
+    renderMetadata(true);
+  } catch (e) {
+    $("#md-result").innerHTML = `<div class="result bad"><div class="big">HTTP ${e.status} ${esc(e.code || "")}</div>${esc(e.message)}</div>`;
+  }
+};
+
+// ---- 5 failure
+$("#fail-worker").onchange = () => renderFailure(true);
+$("#fail-verify").onclick = () => S.selected && downloadAndVerify(S.selected, $("#fail-result"));
+function renderFailure(full) {
+  const w = $("#fail-worker").value, i = S.info || {};
+  if (full || !$("#fail-cmds").dataset.w || $("#fail-cmds").dataset.w !== w) {
+    $("#fail-cmds").dataset.w = w;
+    $("#fail-cmds").innerHTML = cmdBox(`docker stop ${w}`) + cmdBox(`docker start ${w}`) + cmdBox("docker compose logs -f controller");
+    $("#fail-steps").innerHTML = `
+      <li><b>Before:</b> all workers ALIVE, header shows RF maintained.</li>
+      <li>Run <code>docker stop ${esc(w)}</code>. After ~${i.suspect_after_s ?? 5} s it turns <span class="badge SUSPECT">SUSPECT</span>; after ~${i.dead_after_s ?? 10} s, <span class="badge DEAD">DEAD</span>.</li>
+      <li><b>During:</b> click <i>Download &amp; verify now</i>. It still MATCHes from the surviving copies.</li>
+      <li>~${(i.dead_after_s ?? 10) + (i.repair_grace_s ?? 20)}–${(i.dead_after_s ?? 10) + (i.repair_grace_s ?? 20) + (i.repair_interval_s ?? 5)} s after the stop, lost copies are re-created on the other workers (${esc(w)}'s become <span class="badge STALE">STALE</span>).</li>
+      <li>Run <code>docker start ${esc(w)}</code>. It re-registers, its disk is verified, the extra copies are trimmed: <b>after</b>, every chunk has exactly 2 copies again.</li>`;
+  }
+  const bad = S.workers.filter(x => x.status !== "ALIVE");
+  const r = S.report;
+  const rfOK = r && r.healthy === r.total_chunks && r.over_replicated === 0;
+  let cls = "ok", msg = "Before / after: all 4 workers ALIVE";
+  if (bad.length) {
+    cls = bad.some(x => x.status === "DEAD") ? "bad" : "warn";
+    msg = "During failure: " + bad.map(x => `${x.worker_id} is ${x.status} (${x.seconds_since_heartbeat?.toFixed(0)} s since last heartbeat)`).join(", ");
+  }
+  $("#fail-banner").innerHTML = `<div class="banner ${cls}"><span class="dot"></span>${esc(msg)}</div>`;
+  $("#fail-rf").innerHTML = r ? `<div class="banner ${rfOK ? "ok" : (r.unavailable ? "bad" : "warn")}" style="margin:0">${rfOK
+    ? `✓ RF=${r.replication_factor} maintained: ${r.healthy}/${r.total_chunks} chunks have 2 live copies`
+    : `${r.under_replicated} of ${r.total_chunks} chunks under-replicated${r.unavailable ? `, ${r.unavailable} unavailable` : ""}${r.over_replicated ? `, ${r.over_replicated} over-replicated (being trimmed)` : ""}`}</div>` : "";
+  $("#fail-matrix").innerHTML = matrixHTML(S.meta);
+  const tl = eventsMatching(/^(WORKER_|REPAIR_PASS|RECONCILED|CHUNK_UNAVAILABLE|REPAIR_NO_TARGET)/, 30);
+  const trims = S.events.filter(e => e.msg === "REPLICA_TRIMMED").length;
+  const html = (tl.map(evLine).join("") || `<p class="muted">No failure events yet. Stop a worker to start.</p>`) +
+    (trims ? `<p class="muted">${trims} REPLICA_TRIMMED event(s) in the feed.</p>` : "");
+  if ($("#fail-timeline").dataset.html !== html) { $("#fail-timeline").innerHTML = html; $("#fail-timeline").dataset.html = html; }
+}
+
+// ---- 6 integrity
+let inChunkFor = null;
+function readFirst(c) {
+  const order = { "OK|ALIVE": 1, "OK|SUSPECT": 2, "STALE|ALIVE": 3, "STALE|SUSPECT": 4 };
+  return c.replicas.filter(r => order[r.state + "|" + r.worker_status])
+    .sort((a, b) => order[a.state + "|" + a.worker_status] - order[b.state + "|" + b.worker_status] || a.worker_id.localeCompare(b.worker_id))[0]?.worker_id;
+}
+function renderIntegrity(full) {
+  const m = S.meta, sel = $("#in-chunk");
+  if (!m || !m.chunks.length) { sel.innerHTML = ""; $("#in-replicas").innerHTML = `<p class="muted">Select a non-empty object.</p>`; return; }
+  if (full || inChunkFor !== m.object_id) {
+    inChunkFor = m.object_id;
+    sel.innerHTML = m.chunks.map(c => `<option value="${c.index}">c${String(c.index).padStart(5, "0")} · ${fmtBytes(c.size)}</option>`).join("");
+  }
+  const c = m.chunks[+sel.value || 0];
+  const first = readFirst(c);
+  const demo = S.info?.demo_tools;
+  let h = `<p class="small muted">chunk <span class="mono">${esc(c.chunk_id)}</span> · stored sha256 <span class="mono">${esc(c.checksum.slice(0, 20))}…</span></p>
+    <table><tr><th>worker</th><th>replica</th><th>worker status</th><th></th><th></th></tr>` +
+    c.replicas.map(r => `<tr><td>${esc(r.worker_id)}</td><td>${badge(r.state)}</td><td>${badge(r.worker_status)}</td>
+      <td class="small muted">${r.worker_id === first ? "read first on download" : ""}</td>
+      <td>${demo ? `<button class="btn danger" data-corrupt="${esc(r.worker_id)}">Corrupt this copy</button>`
+        : cmdBox(`scripts/corrupt_chunk.sh ${r.worker_id} ${c.chunk_id}`)}</td></tr>`).join("") + `</table>
+    <p class="small muted">Corrupt the copy marked "read first", then (a): the download still MATCHes and the bad copy is repaired.
+    Corrupt the other copy, then (b): the scrub finds it without any download. Same effect from a terminal:
+    <code>scripts/corrupt_chunk.sh ${esc(c.replicas[0]?.worker_id || "worker1")} ${esc(c.chunk_id)}</code></p>`;
+  const el = $("#in-replicas");
+  if (el.dataset.html !== h) { el.innerHTML = h; el.dataset.html = h; }
+  const evs = eventsMatching(/^(REPLICA_CORRUPT|REPLICA_MISSING|REPAIR_DONE|REPAIR_FAILED|DEMO_CORRUPTED)/, 20);
+  const eh = evs.map(evLine).join("") || `<p class="muted">No integrity events yet.</p>`;
+  if ($("#in-events").dataset.html !== eh) { $("#in-events").innerHTML = eh; $("#in-events").dataset.html = eh; }
+}
+$("#in-chunk").onchange = () => { $("#in-replicas").dataset.html = ""; renderIntegrity(false); };
+$("#in-replicas").onclick = async e => {
+  const b = e.target.closest("[data-corrupt]"); if (!b || !S.meta) return;
+  const c = S.meta.chunks[+$("#in-chunk").value || 0];
+  try {
+    await postJSON("/api/v1/cluster/demo/corrupt", { chunk_id: c.chunk_id, worker_id: b.dataset.corrupt });
+    $("#in-result").innerHTML = `<div class="result"><b>Corrupted</b> the copy of <span class="mono">${esc(tail(c.chunk_id, 20))}</span> on <b>${esc(b.dataset.corrupt)}</b>:
+      16 bytes flipped on disk, sidecar checksum untouched (silent corruption). Nothing has noticed yet; now use (a) or (b).</div>`;
+  } catch (err) { $("#in-result").innerHTML = `<div class="result bad">${esc(err.message)}</div>`; }
+};
+$("#in-read").onclick = async () => {
+  if (!S.selected) return;
+  await downloadAndVerify(S.selected, $("#in-result"));
+  $("#in-result").insertAdjacentHTML("beforeend", `<p class="small muted">Watch the event feed: <b>REPLICA_CORRUPT</b> (detected on read) then <b>REPAIR_DONE</b> (rewritten from the good copy).</p>`);
+};
+$("#in-scrub").onclick = async () => {
+  $("#in-result").innerHTML = `<div class="result">Scrubbing…</div>`;
+  try {
+    const r = await postJSON("/api/v1/cluster/scrub", {});
+    const rows = Object.entries(r.workers).sort().map(([w, x]) => `<tr><td>${esc(w)}</td><td class="num">${x.error ? "-" : x.scanned}</td>
+      <td>${x.error ? esc(x.error) : (x.corrupt.length ? x.corrupt.map(id => `<span class="badge CORRUPT">${esc(tail(id, 14))}</span>`).join(" ") : "0")}</td>
+      <td class="num">${x.duration_ms ?? "-"} ms</td></tr>`).join("");
+    $("#in-result").innerHTML = `<div class="result ${r.newly_flagged ? "ok" : ""}"><div class="big">Scrub: ${r.newly_flagged} corrupt cop${r.newly_flagged === 1 ? "y" : "ies"} found</div>
+      <table class="small"><tr><th>worker</th><th class="num">chunks re-hashed</th><th>corrupt</th><th class="num">time</th></tr>${rows}</table>
+      ${r.repair ? `<p>Repaired immediately: ${r.repair.repairs_succeeded}/${r.repair.repairs_attempted} cop(ies) rewritten from a good replica.</p>` : ""}</div>`;
+  } catch (err) { $("#in-result").innerHTML = `<div class="result bad">${esc(err.message)}</div>`; }
+};
+$("#in-all").onclick = async () => {
+  const m = S.meta; if (!m || !m.chunks.length) return;
+  const c = m.chunks[+$("#in-chunk").value || 0];
+  if (!S.info?.demo_tools) { alert("Demo tools are disabled. Use scripts/corrupt_chunk.sh on each worker."); return; }
+  if (!confirm(`Corrupt BOTH copies of chunk ${c.index} of "${m.name}"? The object will no longer be retrievable (the point of this demo).`)) return;
+  for (const r of c.replicas) { try { await postJSON("/api/v1/cluster/demo/corrupt", { chunk_id: c.chunk_id, worker_id: r.worker_id }); } catch {} }
+  await downloadAndVerify(m.object_id, $("#in-result"));
+};
+
+// ------------------------------------------------------------------ boot
+(async function boot() {
+  try { S.info = await api("/api/v1/cluster/info"); } catch {}
+  const t = (location.hash || "").slice(1);
+  await poll();
+  await refreshObjects();
+  showTab(["overview", "storage", "chunking", "replication", "metadata", "failure", "integrity"].includes(t) ? t : "overview");
+  setInterval(poll, 1000);
+})();
+</script>
+</body>
+</html>

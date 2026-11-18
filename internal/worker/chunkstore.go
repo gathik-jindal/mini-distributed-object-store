@@ -311,6 +311,45 @@ func fsyncDir(dir string) {
 	}
 }
 
+// CorruptForDemo flips bytes of a stored chunk in place (the sidecar is left
+// untouched), simulating silent disk corruption. Only reachable with DEMO_TOOLS on.
+func (s *ChunkStore) CorruptForDemo(id string) error {
+	if err := ValidateID(id); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f, err := os.OpenFile(s.DataPath(id), os.O_RDWR, 0)
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrChunkNotFound
+	} else if err != nil {
+		return err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if st.Size() == 0 {
+		return fmt.Errorf("chunk %s is empty", id)
+	}
+	off := int64(0)
+	if st.Size() > 200 {
+		off = 100
+	}
+	buf := make([]byte, min(int64(16), st.Size()-off))
+	if _, err := f.ReadAt(buf, off); err != nil {
+		return err
+	}
+	for i := range buf {
+		buf[i] ^= 0xFF
+	}
+	if _, err := f.WriteAt(buf, off); err != nil {
+		return err
+	}
+	return f.Sync()
+}
+
 // LoadOrInitWorkerID persists the worker identity on its volume so it survives restarts.
 func LoadOrInitWorkerID(dataDir, configured string) (string, error) {
 	p := filepath.Join(dataDir, "worker_id")

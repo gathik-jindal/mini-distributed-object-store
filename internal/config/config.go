@@ -44,6 +44,10 @@ type Config struct {
 	DBPath  string
 
 	LogLevel string
+
+	// DemoTools enables demo-only endpoints (e.g. corrupting a chunk on purpose
+	// from the dashboard). Never turn it on outside a demo.
+	DemoTools bool
 }
 
 // Defaults returns the configuration used when no environment variable is set.
@@ -101,6 +105,7 @@ func Load() Config {
 	strVar(&c.DataDir, "DATA_DIR")
 	strVar(&c.DBPath, "DB_PATH")
 	strVar(&c.LogLevel, "LOG_LEVEL")
+	c.DemoTools = boolEnv("DEMO_TOOLS")
 	return c
 }
 
@@ -127,6 +132,14 @@ func durVar(dst *time.Duration, key string) {
 	if d, err := ParseDuration(v); err == nil {
 		*dst = d
 	}
+}
+
+func boolEnv(key string) bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(key))) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
 }
 
 // ParseDuration parses seconds as a number or a Go duration string.
