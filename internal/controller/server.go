@@ -100,10 +100,12 @@ func (c *Controller) Handler() http.Handler {
 		httpx.WriteJSON(w, 200, map[string]any{"status": "ok", "alive_workers": len(c.members.AliveIDs())})
 		return nil
 	}))
-	// event feed and demo tools (for the dashboard)
+	// demo dashboard and its feeds
 	mux.HandleFunc("GET /api/v1/cluster/events", h(c.handleEvents))
 	mux.HandleFunc("GET /api/v1/cluster/info", h(c.handleInfo))
 	mux.HandleFunc("POST /api/v1/cluster/demo/corrupt", h(c.handleDemoCorrupt))
+	mux.Handle("GET /ui/", http.StripPrefix("/ui/", uiHandler()))
+	mux.Handle("GET /{$}", http.RedirectHandler("/ui/", http.StatusFound))
 
 	mux.HandleFunc("/", httpx.NotFoundHandler())
 	return mux
